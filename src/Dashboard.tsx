@@ -249,14 +249,33 @@ export default function Dashboard({ profile, email, onSignOut, signingOut }: {
 
           {section === 'patrols' && (
             <section className="panel">
-              {profile.role === 'admin' && <>
-                <PatrolCreateForm units={units.filter((unit) => unit.active)} loading={loading} onCreated={loadData} />
+              {profile.role === 'admin' && (
+                <PatrolCreateForm
+                  units={units.filter((unit) => unit.active)}
+                  loading={loading}
+                  onCreated={loadData}
+                />
+              )}
+
+              {(profile.role === 'admin' || profile.role === 'animator') && (
                 <PatrolAssignments
-                  youth={youth.filter((record) => record.unit_id).map((record) => ({ id: record.id, name: record.name, unit_id: record.unit_id, unitName: record.unitName, active: record.active }))}
-                  patrols={patrols.map((record) => ({ id: record.id, name: record.name, unit_id: record.unit_id, unitName: record.unitName, active: record.active }))}
+                  youth={youth.filter((record) => record.unit_id).map((record) => ({
+                    id: record.id,
+                    name: record.name,
+                    unit_id: record.unit_id,
+                    unitName: record.unitName,
+                    active: record.active,
+                  }))}
+                  patrols={patrols.map((record) => ({
+                    id: record.id,
+                    name: record.name,
+                    unit_id: record.unit_id,
+                    unitName: record.unitName,
+                    active: record.active,
+                  }))}
                   onChanged={loadData}
                 />
-              </>}
+              )}
               <div className="panel-heading"><div><h2>Patrouilles</h2><p>Patrouilles actives en premier; les patrouilles inactives restent consultables.</p></div></div>
               {loading ? <div className="empty-table">Chargement des patrouilles…</div> : patrols.length === 0 ? <div className="empty-table">Aucune patrouille accessible pour ce compte.</div> : (
                 <div className="patrol-grid">
