@@ -1,14 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { Profile } from './types/profile'
 import {
-  activeTotals, badgeProgress, labelPrerequisites, progressionDate,
-  type ProgressionEntry, type YouthChallenge,
+  activeTotals,
+  badgeProgress,
+  labelPrerequisites,
+  progressionDate,
+  type ProgressionEntry,
+  type YouthChallenge,
 } from './lib/progression'
 import {
-  deactivateProgression, loadProgression, recognizeChallenge, saveChallenge, saveProgression,
+  deactivateProgression,
+  loadProgression,
+  recognizeChallenge,
+  saveChallenge,
+  saveProgression,
 } from './ProgressionService'
 import ProgressionForm, { ChallengeForm } from './ProgressionForm'
-
+import { getProgressStyle } from './lib/progression-visuals'
 type ProgressionGroup = {
   title: string
   entries: ProgressionEntry[]
@@ -58,10 +67,15 @@ export default function YouthProgression({ youthId, profile, onChanged }: {
   const [message, setMessage] = useState('')
   const [editor, setEditor] = useState<Editor | null>(null)
   const [deactivating, setDeactivating] = useState<ProgressionEntry | null>(null)
+  const [selectedEntryId, setSelectedEntryId] = useState('')
   const [busy, setBusy] = useState(false)
   const mutating = useRef(false)
   const requests = useRef({ generation: 0 })
   const entries = data?.entries ?? []
+  const manageableEntries = entries.filter((entry) =>
+    entry.active && (entry.category === 'marker' || entry.category === 'badge'),
+  )
+  const selectedEntry = manageableEntries.find((entry) => entry.id === selectedEntryId) ?? null
   const canWrite = data?.options.can_write === true && profile.active &&
     (profile.role === 'admin' || profile.role === 'animator')
 
@@ -98,6 +112,7 @@ export default function YouthProgression({ youthId, profile, onChanged }: {
       await operation()
       setEditor(null)
       setDeactivating(null)
+      setSelectedEntryId('')
       setMessage(confirmation)
       await load()
       onChanged?.()
@@ -119,6 +134,7 @@ export default function YouthProgression({ youthId, profile, onChanged }: {
   function refresh() {
     setEditor(null)
     setDeactivating(null)
+    setSelectedEntryId('')
     setMessage('')
     void load()
   }
@@ -263,65 +279,149 @@ export default function YouthProgression({ youthId, profile, onChanged }: {
         <div><strong>{entries.filter((entry) => entry.active).length}</strong><span>Actives</span></div>
         <div><strong>{entries.filter((entry) => !entry.active).length}</strong><span>Archivées</span></div>
       </div>
+
       {(['marker', 'badge'] as const).map((category) => (
         <section className="progression-category" key={category}>
-          <div className="progression-category-heading"><h3>{categoryLabels[category]}</h3><span>{grouped[category].reduce((count, group) => count + group.entries.length, 0)}</span></div>
-          {grouped[category].length === 0 ? <p className="progression-empty">Aucune entrée enregistrée.</p> : (
+          <div className="progression-category-heading">
+            <h3>{categoryLabels[category]}</h3>
+            <span>{grouped[category].length}</span>
+          </div>
+
+          {grouped[category].length === 0 ? (
+            <p className="progression-empty">Aucune entrée enregistrée.</p>
+          ) : (
             <div className="progression-subgroups">
               {grouped[category].map((group) => {
                 const totals = activeTotals(group.entries)
-                const required = category === 'badge' ?
-                  data.options.badges.find((badge) => badge.code === group.title)?.required_hours : null
-                const progress = required != null ? badgeProgress(group.entries, group.title, required) : null
+
+                const required = category === 'badge'
+                  ? data.options.badges.find((badge) => badge.code === group.title)?.required_hours
+                  : null
+
+                const progress = required != null
+                  ? badgeProgress(group.entries, group.title, required)
+                  : null
+
+                const markerVisual = category === 'marker'
+                  ? getProgressStyle(group.title)
+                  : null
+
+                const markerPercent = category === 'marker'
+                  ? Math.min(100, Math.max(0, totals.degrees / 360 * 100))
+                  : 0
+
                 return (
-                <section className="progression-subgroup" key={group.title}>
-                  <div className="progression-subgroup-heading">
-                    <h4>{group.title}</h4>
-                    <div className="progression-subgroup-totals">
-                      {group.entries.some((entry) => entry.degrees !== null) && (
-                        <span>Total actif : {totals.degrees}°</span>
-                      )}
-                      {group.entries.some((entry) => entry.hours !== null) && (
-                        <span>Total actif : {totals.hours} h</span>
-                      )}
-                      {progress && <span>{progress.obtained ? 'Obtenu' : 'En cours'} · seuil {required} h</span>}
+                  <section className="progression-subgroup" key={group.title}>
+                    <div className="progression-subgroup-heading">
+                      <h4>{group.title}</h4>
+
+                      <div className="progression-subgroup-totals">
+                        {category === 'marker' && markerVisual && (
+                          <div
+                            className={`youth-marker-ring${markerVisual.colibri ? ' youth-marker-ring-colibri' : ''}`}
+                            style={{
+                              '--progress': `${markerPercent}%`,
+                              '--marker-color': markerVisual.color,
+                            } as CSSProperties}
+                            role="img"
+                            aria-label={`${group.title} : ${totals.degrees} degrés sur 360`}
+                            title={`${totals.degrees}° sur 360°`}
+                          >
+                            <span>{totals.degrees}°</span>
+                          </div>
+                        )}
+
+                        {category === 'badge' && group.entries.some((entry) => entry.hours !== null) && (
+                          <span>Total actif : {totals.hours} h</span>
+                        )}
+
+                        {progress && (
+                          <span>
+                            {progress.obtained ? 'Obtenu' : 'En cours'} · seuil {required} h
+                          </span>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <div className="progression-entry-list">
-                    {group.entries.map((entry) => {
-                      return (
-                        <article className={`progression-entry${entry.active ? '' : ' progression-entry-archived'}`} key={entry.id}>
+
+                    <div className="progression-entry-list">
+                      {group.entries.map((entry) => (
+                        <article
+                          className={`progression-entry${entry.active ? '' : ' progression-entry-archived'}`}
+                          key={entry.id}
+                        >
                           <div className="progression-entry-main">
                             {!entry.active && (
                               <div className="progression-entry-title">
                                 <span className="status-inactive">Archivée</span>
                               </div>
                             )}
+
                             {entry.description && <p>{entry.description}</p>}
-                            <small>{formatDate(entry.occurred_at)}{entry.responsible ? ` · ${entry.responsible}` : ''}</small>
-                            {canWrite && entry.active && <div className="progression-actions">
-                              <button type="button" disabled={busy || loading || !!editor || !!deactivating}
-                                onClick={() => setEditor({ kind: 'entry', entry })}>Modifier</button>
-                              <button type="button" className="secondary-button" disabled={busy || loading || !!editor || !!deactivating}
-                                onClick={() => setDeactivating(entry)}>Désactiver</button>
-                            </div>}
-                            {renderConfirmation(entry)}
+
+                            <small>
+                              {formatDate(entry.occurred_at)}
+                              {entry.responsible ? ` · ${entry.responsible}` : ''}
+                            </small>
                           </div>
+
                           <div className="progression-entry-value">
                             {entry.degrees !== null && <strong>{entry.degrees}°</strong>}
                             {entry.hours !== null && <strong>{entry.hours} h</strong>}
                           </div>
                         </article>
-                      )
-                    })}
-                  </div>
-                </section>
+                      ))}
+                    </div>
+                  </section>
                 )
               })}
             </div>
           )}
         </section>
       ))}
+      {canWrite && manageableEntries.length > 0 && (
+        <section className="progression-entry-manager" aria-label="Gestion des réalisations">
+          <h4>Gérer une réalisation</h4>
+          <label htmlFor="progression-entry-selection">Réalisation</label>
+          <select
+            id="progression-entry-selection"
+            value={selectedEntryId}
+            disabled={busy || loading || !!editor || !!deactivating}
+            onChange={(event) => setSelectedEntryId(event.target.value)}
+          >
+            <option value="">Choisir une réalisation…</option>
+            {manageableEntries.map((entry) => {
+              const title = entry.category === 'marker'
+                ? entry.marker_code
+                : entry.badge_code
+              return (
+                <option key={entry.id} value={entry.id}>
+                  {categoryLabels[entry.category]} — {title || 'Non précisé'} · {formatDate(entry.occurred_at)}
+                  {entry.degrees !== null ? ` · ${entry.degrees}°` : ''}
+                  {entry.hours !== null ? ` · ${entry.hours} h` : ''}
+                </option>
+              )
+            })}
+          </select>
+          <div className="progression-actions">
+            <button
+              type="button"
+              disabled={!selectedEntry || busy || loading || !!editor || !!deactivating}
+              onClick={() => selectedEntry && setEditor({ kind: 'entry', entry: selectedEntry })}
+            >
+              Modifier
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={!selectedEntry || busy || loading || !!editor || !!deactivating}
+              onClick={() => selectedEntry && setDeactivating(selectedEntry)}
+            >
+              Désactiver
+            </button>
+          </div>
+          {deactivating && renderConfirmation(deactivating)}
+        </section>
+      )}
       {grouped.other.length > 0 && <section className="progression-category"><div className="progression-category-heading"><h3>Autres entrées</h3><span>{grouped.other.length}</span></div><div className="progression-entry-list">{grouped.other.map((entry) => <article className="progression-entry" key={entry.id}><div className="progression-entry-main"><strong>{entry.category}</strong>{entry.description && <p>{entry.description}</p>}<small>{formatDate(entry.occurred_at)}</small></div></article>)}</div></section>}
       </>}
     </section>

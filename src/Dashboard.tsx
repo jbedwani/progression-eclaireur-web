@@ -9,6 +9,7 @@ import MyRecord from './MyRecord'
 import PatrolAssignments from './PatrolAssignments'
 import UnitAdmin from './UnitAdmin'
 import ProgressionOverview from './ProgressionOverview'
+import { formatPatrolPost } from './lib/patrols'
 
 type Section = 'overview' | 'youth' | 'patrols' | 'progression' | 'admin' | 'my-record'
 type UnitRecord = { id: string; name: string; active: boolean }
@@ -16,6 +17,7 @@ type PatrolRecord = { id: string; name: string; active: boolean; unit_id: string
 type YouthRecord = {
   id: string
   name: string
+  postName: string
   active: boolean
   unit_id: string | null
   unitName: string
@@ -148,6 +150,7 @@ export default function Dashboard({ profile, email, onSignOut, signingOut }: {
           unit_id: record.unit_id,
           unitName: record.unit_id ? unitNames.get(record.unit_id) ?? 'Unité non précisée' : 'Sans unité',
           patrol: patrol ?? 'Non assigné',
+          postName: formatPatrolPost(membership?.post_name ?? null),
           schoolYear: membership?.school_year ?? '—',
           scoutYears: record.scout_years,
           promiseDate: record.promise_date,
@@ -230,7 +233,7 @@ export default function Dashboard({ profile, email, onSignOut, signingOut }: {
               <button className="back-link" onClick={() => setSelectedYouth(null)}>← Retour à la liste</button>
               <div className="detail-header">
                 <div className="large-avatar">{selectedYouth.name.slice(0, 1)}</div>
-                <div><h2>{selectedYouth.name}</h2><p>{selectedYouth.patrol} · {selectedYouth.unitName}</p></div>
+                <div><h2>{selectedYouth.name}</h2><p>{selectedYouth.postName} · {selectedYouth.patrol} · {selectedYouth.unitName}</p></div>
                 <span className={selectedYouth.active ? 'status-active' : 'status-inactive'}>{selectedYouth.active ? 'Actif' : 'Ancien jeune'}</span>
               </div>
               {profile.role === 'admin' && <>
